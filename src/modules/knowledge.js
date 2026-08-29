@@ -1,5 +1,5 @@
 // 餐廳知識庫：先以可審核的規則回答，之後才把 AI 接在最後一層。
-// AI 不可自行編造營業、過敏原、訂位成功與折扣；這些資料只能來自 restaurant.json 或店員。
+// AI 不可自行編造營業、過敏原、訂位成功與折扣；這些資料只能來自店家資料（restaurant.json 或該租戶自己填的）或店員。
 import restaurant from "../seed/restaurant.json" with { type: "json" };
 
 const has = (text, words) => words.some((w) => text.includes(w));
@@ -16,12 +16,12 @@ export function classifyIntent(input = "") {
   return "unknown";
 }
 
-export function answerFromKnowledge(input) {
+export function answerFromKnowledge(input, store = restaurant) {
   switch (classifyIntent(input)) {
-    case "hours": return { type: "faq", title: "營業時間", body: `${restaurant.hours}\n${restaurant.closed}` };
-    case "location": return { type: "location", title: "地址與交通", body: restaurant.address, url: restaurant.mapUrl };
+    case "hours": return { type: "faq", title: "營業時間", body: `${store.hours}\n${store.closed}` };
+    case "location": return { type: "location", title: "地址與交通", body: store.address, url: store.mapUrl };
     case "menu": return { type: "menu" };
-    case "allergen": return { type: "allergen", title: "過敏原與飲食需求", body: restaurant.allergens };
+    case "allergen": return { type: "allergen", title: "過敏原與飲食需求", body: store.allergens };
     default: return null;
   }
 }

@@ -1,11 +1,13 @@
-import { V, MAIN_RAIL } from "./views.js";
+import { createViews, MAIN_RAIL } from "./views.js";
 import { text } from "./line/cards.js";
 import { answerFromKnowledge, classifyIntent, restaurant, sentimentOf } from "./modules/knowledge.js";
 import { createGeminiAssistant } from "./modules/gemini.js";
 
 const MENU_WORDS = new Set(["菜單", "營業時間", "怎麼去", "訂位", "真人客服", "給建議", "使用說明", "過敏原", "取消"]);
 
-export function createApp({ line, db, config, log = console }) {
+// store 不給時用預設的示範餐館；多租戶模式下由 tenants.js 傳入該學員自己的店家資料。
+export function createApp({ line, db, config, log = console, store = restaurant }) {
+  const V = createViews(store);
   const seenEvents = new Set();
   const ai = createGeminiAssistant({ config, db, log });
   const reply = async (event, messages) => line.replyOrPush(event.replyToken, event.source?.userId, Array.isArray(messages) ? messages : [messages], log);
@@ -35,7 +37,7 @@ export function createApp({ line, db, config, log = console }) {
     if (msg === "給建議") { db.setPending(userId, "feedback"); return reply(event, V.feedbackAsk()); }
     if (msg === "菜單") return reply(event, V.menu());
     if (msg === "使用說明" || msg === "說明") return reply(event, V.help());
-    const result = answerFromKnowledge(msg);
+    const result = answerFromKnowledge(msg, store);
     if (result?.type === "menu") return reply(event, V.menu());
     if (result) return reply(event, V.faq(result.title, result.body, result.url));
     const intent = classifyIntent(msg);
@@ -43,11 +45,11 @@ export function createApp({ line, db, config, log = console }) {
     if (intent === "handoff") return onText(event, userId, "真人客服");
     if (intent === "feedback") return onText(event, userId, "給建議");
     if (ai) {
-      const aiResult = await ai.answer({ userId, question: msg, restaurant });
+      const aiResult = await ai.answer({ userId, question: msg, restaurant: store });
       if (aiResult.kind === "answer") return reply(event, text(aiResult.text, MAIN_RAIL));
       return reply(event, text(aiResult.text, MAIN_RAIL));
     }
     return reply(event, V.unknown());
   }
-  return { handleEvent, stores: [restaurant], config };
+  return { handleEvent, stores: [store], store, config };
 }

@@ -14,6 +14,15 @@ export function openDb(dataDir, fileName = "bot.sqlite") {
   const db = new DatabaseSync(path.join(dataDir, fileName));
   db.exec(`
     PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS tenants (
+      code TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      channel_secret TEXT NOT NULL,
+      channel_access_token TEXT NOT NULL,
+      store_json TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS bindings (
       line_user_id TEXT PRIMARY KEY,
       store_id TEXT NOT NULL,
@@ -64,6 +73,45 @@ export function openDb(dataDir, fileName = "bot.sqlite") {
     raw: db,
 
     // ---- 綁定：一個 LINE 使用者對應一個店家／帳號 ----
+    // ---- 多租戶：一位學員一列，webhook 路徑用 code 分流 ----
+    upsertTenant({ code, name, channelSecret, channelAccessToken, storeJson = null }) {
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO tenants (code, name, channel_secret, channel_access_token, store_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(code) DO UPDATE SET
+          name = excluded.name,
+          channel_secret = excluded.channel_secret,
+          channel_access_token = excluded.channel_access_token,
+          store_json = COALESCE(excluded.store_json, tenants.store_json),
+          updated_at = excluded.updated_at
+      `).run(code, name, channelSecret, channelAccessToken, storeJson, now, now);
+      return this.getTenant(code);
+    },
+    getTenant(code) {
+      return db.prepare("SELECT * FROM tenants WHERE code = ?").get(code) || null;
+    },
+    setTenantStore(code, storeJson) {
+      db.prepare("UPDATE tenants SET store_json = ?, updated_at = ? WHERE code = ?")
+        .run(storeJson, new Date().toISOString(), code);
+      return this.getTenant(code);
+    },
+    deleteTenant(code) {
+      db.prepare("DELETE FROM tenants WHERE code = ?").run(code);
+    },
+    /** 給老師看的清單，絕不回傳鑰匙原文，只給末四碼供核對。 */
+    listTenants() {
+      return db.prepare("SELECT code, name, channel_secret, channel_access_token, created_at, updated_at FROM tenants ORDER BY created_at").all()
+        .map((r) => ({
+          code: r.code,
+          name: r.name,
+          secretTail: String(r.channel_secret).slice(-4),
+          tokenTail: String(r.channel_access_token).slice(-4),
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        }));
+    },
+
     getBinding(userId) {
       return db.prepare("SELECT * FROM bindings WHERE line_user_id = ?").get(userId) || null;
     },
