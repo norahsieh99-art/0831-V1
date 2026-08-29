@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+process.env.LINE_CHANNEL_SECRET = "test";
+process.env.NODE_ENV = "test";
+
+const { config } = await import("../src/config.js");
+const { openDb } = await import("../src/db.js");
+const { createApp } = await import("../src/app.js");
+const { V } = await import("../src/views.js");
+const { createGeminiAssistant } = await import("../src/modules/gemini.js");
+const { restaurant } = await import("../src/modules/knowledge.js");
+
+function fakeLine() {
+  const sent = [];
+  return {
+    sent,
+    drain: () => sent.splice(0),
+    async replyOrPush(_token, _to, messages) { sent.push(...messages); return "reply"; },
+  };
+}
+
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "xiaowei-restaurant-"));
+const line = fakeLine();
+const db = openDb(dataDir);
+const app = createApp({ line, db, config, log: { error() {} } });
+const userId = "Utest000000000000000000000000001";
+let eventNo = 0;
+const ev = (event) => app.handleEvent({ source: { userId }, replyToken: "reply-token", webhookEventId: `event-${++eventNo}`, ...event });
+const texts = () => line.drain().map((m) => `${m.type === "flex" ? m.altText : m.text}`).join("\n");
+
+test("config 測試模式允許缺憑證", () => {
+  assert.equal(config.testMode, true);
+  assert.ok(config.line.channelAccessToken);
+});
+
+test("follow 顯示餐館入口", async () => {
+  await ev({ type: "follow" });
+  assert.match(texts(), /小微示範小館/);
+});
+
+test("已確認知識：營業時間、地點與菜單", async () => {
+  await ev({ type: "message", message: { type: "text", text: "今天有開嗎" } });
+  assert.match(texts(), /營業時間/);
+  await ev({ type: "message", message: { type: "text", text: "怎麼去" } });
+  assert.match(texts(), /地址與交通/);
+  await ev({ type: "message", message: { type: "text", text: "菜單" } });
+  assert.match(texts(), /小微小館菜單/);
+});
+
+test("訂位只建立待確認案件，不承諾成功", async () => {
+  await ev({ type: "message", message: { type: "text", text: "訂位" } });
+  assert.match(texts(), /想訂哪一天/);
+  await ev({ type: "message", message: { type: "text", text: "週六 18:30" } });
+  assert.match(texts(), /幾位用餐/);
+  await ev({ type: "message", message: { type: "text", text: "4 位" } });
+  assert.match(texts(), /訂位姓名/);
+  await ev({ type: "message", message: { type: "text", text: "王小明" } });
+  assert.match(texts(), /已收到訂位需求/);
+  assert.equal(db.getPending(userId), null);
+  const row = db.raw.prepare("SELECT * FROM reservations WHERE line_user_id = ? ORDER BY id DESC LIMIT 1").get(userId);
+  assert.equal(row.status, "pending");
+  assert.equal(row.contact_name, "王小明");
+});
+
+test("真人客服與緊急回饋會建立處理案件", async () => {
+  const handoffBefore = db.raw.prepare("SELECT count(*) AS n FROM handoffs").get().n;
+  await ev({ type: "message", message: { type: "text", text: "真人客服" } });
+  assert.match(texts(), /已通知店員/);
+  await ev({ type: "message", message: { type: "text", text: "我的餐點少了一樣" } });
+  assert.match(texts(), /店員會接續處理/);
+  assert.equal(db.raw.prepare("SELECT count(*) AS n FROM handoffs").get().n, handoffBefore + 1);
+  assert.equal(db.raw.prepare("SELECT topic FROM handoffs ORDER BY id DESC LIMIT 1").get().topic, "我的餐點少了一樣");
+  await ev({ type: "message", message: { type: "text", text: "給建議" } });
+  texts();
+  await ev({ type: "message", message: { type: "text", text: "食物有異味，請盡快處理" } });
+  assert.match(texts(), /謝謝你的回饋/);
+  assert.equal(db.raw.prepare("SELECT priority FROM feedback ORDER BY id DESC LIMIT 1").get().priority, "urgent");
+});
+
+test("未知問題不虛構回答；圖片交真人確認", async () => {
+  db.clearPending(userId);
+  await ev({ type: "message", message: { type: "text", text: "你們明天會不會送免費甜點" } });
+  assert.match(texts(), /不確定/);
+  await ev({ type: "message", message: { type: "image", id: "image-1" } });
+  assert.match(texts(), /真人客服確認/);
+});
+
+test("AI key 未設定時，未知問題維持安全的真人轉接", async () => {
+  db.clearPending(userId);
+  await ev({ type: "message", message: { type: "text", text: "可以帶寵物嗎" } });
+  assert.match(texts(), /不確定/);
+});
+
+test("選配 Gemini 僅回答安全的一般問題，並套用每日上限", async () => {
+  let calls = 0;
+  const ai = createGeminiAssistant({
+    config: { ai: { geminiApiKey: "test-key", geminiModel: "gemini-3.7-flash", dailyLimit: 1 } },
+    db,
+    log: { warn() {} },
+    fetchImpl: async () => {
+      calls += 1;
+      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "可以先帶寵物進店，但座位安排請點真人客服確認。" }] } }] }) };
+    },
+  });
+  const aiUser = "Uai00000000000000000000000000001";
+  const first = await ai.answer({ userId: aiUser, question: "可以帶寵物嗎", restaurant });
+  assert.equal(first.kind, "answer");
+  assert.equal(calls, 1);
+  const second = await ai.answer({ userId: aiUser, question: "附近有停車場嗎", restaurant });
+  assert.equal(second.kind, "limit");
+  const privateInput = await ai.answer({ userId: "Uai00000000000000000000000000002", question: "我的電話是 0912345678", restaurant });
+  assert.equal(privateInput.kind, "handoff");
+  assert.equal(calls, 1);
+});
+
+test("重複 webhook 事件只處理一次", async () => {
+  const event = { type: "message", message: { type: "text", text: "營業時間" }, webhookEventId: "duplicate-event", source: { userId }, replyToken: "reply-token" };
+  await app.handleEvent(event);
+  assert.equal(line.drain().length, 1);
+  await app.handleEvent(event);
+  assert.equal(line.drain().length, 0);
+});
+
+test("輸出符合 LINE 基本長度限制", () => {
+  for (const message of [V.welcome(), V.menu(), V.help(), V.error(), V.unknown()]) {
+    if (message.type === "flex") assert.ok(message.altText.length <= 400);
+    for (const item of message.quickReply?.items || []) assert.ok(item.action.label.length <= 20);
+  }
+});
+
+test.after(() => {
+  db.raw.close();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
