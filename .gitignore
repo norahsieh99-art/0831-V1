@@ -6,3 +6,4 @@ data/
 .smoke-data/
 __pycache__/
 HANDOFF.md
+.wrangler/
