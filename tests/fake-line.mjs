@@ -142,8 +142,7 @@ test("店家自己加的問答，優先於內建規則", async () => {
     "外送 = 只上 Uber Eats",
     "這行沒有等號",
     " = 只有等號沒有關鍵字",
-  ].join("
-"));
+  ].join("\n"));
   assert.equal(faq.length, 2);
   assert.deepEqual(faq[0].keywords, ["停車", "車位", "停哪"]);
 
@@ -155,8 +154,8 @@ test("店家自己加的問答，優先於內建規則", async () => {
   assert.equal(answerFromKnowledge("幾點開", store).title, "營業時間");
   // 完全沒設過也沒內建的，回 null（交給真人，不亂答）
   assert.equal(answerFromKnowledge("你們有 wifi 嗎", store), null);
-  // 沒有 faq 欄位的店也不能壞
-  assert.equal(answerFromKnowledge("有停車嗎", { ...store, faq: undefined }), null);
+  // 沒有 faq 欄位的店不能壞，而且要落回內建規則（「停車」屬於地址那一類）
+  assert.equal(answerFromKnowledge("有停車嗎", { ...store, faq: undefined }).type, "location");
 });
 
 test.after(() => {
