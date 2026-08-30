@@ -37,7 +37,55 @@ function page(title, body) {
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><style>${CSS}</style></head>
-<body><div class="wrap">${body}</div></body></html>`;
+<body><div class="wrap">${body}</div><script>
+async function compressImage(file, maxBytes, targetWidth, targetHeight) {
+  var source = await createImageBitmap(file);
+  var canvas = document.createElement('canvas');
+  canvas.width = targetWidth;
+  canvas.height = targetHeight || Math.round(source.height * targetWidth / source.width);
+  var scale = Math.max(canvas.width / source.width, canvas.height / source.height);
+  var w = source.width * scale, h = source.height * scale;
+  canvas.getContext('2d').drawImage(source, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+  var quality = 0.92, blob;
+  while (quality >= 0.1) {
+    blob = await new Promise(function(resolve) { canvas.toBlob(resolve, 'image/jpeg', quality); });
+    if (blob && blob.size <= maxBytes) return new File([blob], file.name.replace(/\\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    quality -= 0.08;
+  }
+  throw new Error('圖片壓縮後仍超過限制，請換一張較簡單的圖片再試。');
+}
+function setCompressedInput(input, file) {
+  var transfer = new DataTransfer(); transfer.items.add(file); input.files = transfer.files;
+}
+var faqButton = document.getElementById('build-faq-images');
+if (faqButton) faqButton.addEventListener('click', function() {
+  var box = document.getElementById('faq-image-fields'); box.replaceChildren();
+  var lines = document.querySelector('[name=faq]').value.split('\\n').filter(function(line) { return line.indexOf('=') > 0; });
+  lines.forEach(function(line, index) {
+    var label = document.createElement('label'); label.textContent = 'FAQ 第 ' + (index + 1) + ' 條圖片（可不選）';
+    var input = document.createElement('input'); input.type = 'file'; input.name = 'faqImage_' + index; input.accept = 'image/png,image/jpeg';
+    label.appendChild(input); box.appendChild(label);
+  });
+});
+var storeFormEl = document.getElementById('store-form');
+if (storeFormEl) storeFormEl.addEventListener('submit', async function(event) {
+  event.preventDefault();
+  try {
+    var inputs = storeFormEl.querySelectorAll('input[type=file]');
+    for (var i = 0; i < inputs.length; i++) if (inputs[i].files[0]) setCompressedInput(inputs[i], await compressImage(inputs[i].files[0], 500 * 1024, 1080));
+    storeFormEl.submit();
+  } catch (error) { alert(error.message || '圖片處理失敗，請換一張圖片再試。'); }
+});
+var richForm = document.getElementById('richmenu-image-form');
+if (richForm) richForm.addEventListener('submit', async function(event) {
+  event.preventDefault();
+  try {
+    var input = richForm.querySelector('input[type=file]');
+    if (!input.files[0]) throw new Error('請先選擇底圖。');
+    setCompressedInput(input, await compressImage(input.files[0], 900 * 1024, 2500, 1686)); richForm.submit();
+  } catch (error) { alert(error.message || '圖片處理失敗，請換一張圖片再試。'); }
+});
+</script></body></html>`;
 }
 
 export function joinForm({ error = "", values = {}, needClassCode = true } = {}) {
@@ -105,12 +153,12 @@ export function joinDone({ code, name, baseUrl }) {
 export function storeForm({ code, name, store, baseUrl, saved = false, menuId = "", menuErr = "" }) {
   const menuText = (store.menu || []).map((m) => `${m.name},${m.price}`).join("\n");
   const faqText = (store.faq || [])
-    .map((f) => `${(f.keywords || []).join(",")} = ${f.answer || ""}`).join("\n");
+    .map((f) => `${(f.keywords || []).join(",")} = ${f.answer || ""}${f.video ? " [影片]" : ""}`).join("\n");
   return page(`${name}：改成我的店`, `
 <h1>改成你的店</h1>
 <p class="lead">代號 <code>${esc(code)}</code>。改完按儲存，客人馬上就會收到新的內容。</p>
 ${saved ? '<div class="box ok"><b>已儲存。</b>拿你的手機傳「營業時間」測一次。</div>' : ""}
-<form method="post" action="/me/${esc(code)}/store">
+<form method="post" action="/me/${esc(code)}/store" enctype="multipart/form-data" id="store-form">
   <label>店名<input name="name" required value="${esc(store.name || name)}"></label>
   <label>營業時間
     <small>例：每日 11:30–14:00、17:00–21:00</small>
@@ -132,6 +180,18 @@ ${saved ? '<div class="box ok"><b>已儲存。</b>拿你的手機傳「營業時
     例：<code>停車,車位,停哪 = 門口不能停，走兩分鐘有市民停車場，一小時 20 元。</code><br>
     關鍵字要寫<b>客人真的會打的字</b>。這一區的答案優先於系統內建的回答。</small>
     <textarea name="faq" rows="7">${esc(faqText)}</textarea></label>
+  <div class="box">
+    <b>FAQ 圖卡</b><br>
+    先填好 FAQ 後按下方按鈕，每一題都可選一張圖片；送出前會在本機壓縮成 JPEG（每張不超過 500KB）。
+    <div id="faq-image-fields"></div>
+    <button type="button" id="build-faq-images">建立 FAQ 圖片欄位</button>
+  </div>
+  <label>影片直連網址
+    <small>要 mp4 直連網址；還沒有就先空著</small>
+    <input name="videoUrl" type="url" placeholder="https://example.com/intro.mp4" value="${esc(store.videoUrl || "")}"></label>
+  <label>影片預覽圖網址
+    <small>可留空，留空會使用 Bot 預設圖片</small>
+    <input name="videoPreviewUrl" type="url" placeholder="https://example.com/preview.jpg" value="${esc(store.videoPreviewUrl || "")}"></label>
   <button type="submit">儲存</button>
 </form>
 <h2>客人問過什麼</h2>
@@ -155,6 +215,12 @@ ${menuId ? '<div class="box ok"><b>選單已經上線。</b>拿你的手機打�
   + '鍵盤上面會出現六格。點「營業時間」試試看。<br><small>選單編號 ' + esc(menuId) + '</small></div>' : ""}
 ${menuErr ? '<div class="box warn"><span class="err">產生失敗：' + esc(menuErr) + '</span><br>'
   + '最常見的原因是 Channel access token 貼錯或已經換過。回 /join 重填一次即可。</div>' : ""}
+<form method="post" action="/me/${esc(code)}/richmenu-image" enctype="multipart/form-data" id="richmenu-image-form">
+  <label>上傳選單底圖
+    <small>選擇圖片後，瀏覽器會裁切為 2500×1686、轉 JPEG 並壓到 900KB 以下。</small>
+    <input name="richMenuImage" type="file" accept="image/png,image/jpeg" required></label>
+  <button type="submit">上傳選單底圖</button>
+</form>
 <form method="post" action="/me/${esc(code)}/richmenu">
   <button type="submit">產生我的六格選單</button>
 </form>
@@ -172,9 +238,11 @@ export function parseFaq(raw) {
     const i = line.indexOf("=");
     if (i < 1) return null;
     const keywords = line.slice(0, i).split(/[,，]/).map((k) => k.trim()).filter(Boolean);
-    const answer = line.slice(i + 1).trim();
+    const rawAnswer = line.slice(i + 1).trim();
+    const video = rawAnswer.endsWith("[影片]");
+    const answer = video ? rawAnswer.slice(0, -4).trim() : rawAnswer;
     if (!keywords.length || !answer) return null;
-    return { keywords, answer, title: keywords[0] };
+    return { keywords, answer, title: keywords[0], video };
   }).filter(Boolean);
 }
 

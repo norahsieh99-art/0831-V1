@@ -56,5 +56,21 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS richmenu_images (
+  tenant_code TEXT PRIMARY KEY,
+  image BLOB NOT NULL,
+  content_type TEXT NOT NULL DEFAULT 'image/jpeg',
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS faq_images (
+  tenant_code TEXT NOT NULL,
+  faq_index INTEGER NOT NULL,
+  image BLOB NOT NULL,
+  content_type TEXT NOT NULL DEFAULT 'image/jpeg',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_code, faq_index)
+);
+
 CREATE INDEX IF NOT EXISTS idx_reservations_user ON reservations(line_user_id);
 CREATE INDEX IF NOT EXISTS idx_handoffs_user ON handoffs(line_user_id);

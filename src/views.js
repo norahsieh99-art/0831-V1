@@ -1,7 +1,7 @@
 import { T, shell, btnRow, bodyText, dimText, kvRow, msgBtn, pill, pillRow, qr, flex, carousel, text, uriBtn, separator, sectionTitle } from "./line/cards.js";
 import { restaurant } from "./modules/knowledge.js";
 
-export const MAIN_RAIL = qr.make([qr.msg("菜單"), qr.msg("營業時間"), qr.msg("訂位"), qr.msg("真人客服"), qr.msg("給建議"), qr.msg("使用說明")]);
+export const MAIN_RAIL = qr.make([qr.msg("菜單"), qr.msg("營業時間"), qr.msg("怎麼去"), qr.msg("訂位"), qr.msg("真人客服"), qr.msg("給建議")]);
 const actions = () => [btnRow([msgBtn("菜單", "菜單", true), msgBtn("營業時間", "營業時間")]), btnRow([msgBtn("怎麼去", "怎麼去"), msgBtn("訂位", "訂位", true)]), btnRow([msgBtn("真人客服", "真人客服"), msgBtn("給建議", "給建議")])];
 
 // 卡片工廠：把店家資料當參數傳進來，多租戶時每位學員的帳號回自己的店名與菜單。
@@ -10,7 +10,9 @@ export function createViews(store = restaurant) {
   return {
   welcome: () => flex("歡迎來到小微示範小館", shell({ title: store.name, subtitle: "查詢、訂位、真人接手", contents: [bodyText("直接問問題，或從下方選單開始。訂位需求由店員確認後才成立。"), separator(), sectionTitle("最快找到答案"), dimText("菜單／營業時間／怎麼去／訂位／真人客服／給建議")], footer: actions(), headerColor: T.brand }), MAIN_RAIL),
   menu: () => flex("小微小館菜單", shell({ title: "今日菜單", subtitle: "示範資料，實際品項由店家更新", contents: [...store.menu.flatMap((i) => [kvRow(i.name, i.price), pillRow([pill(i.tag, i.tag === "限量" ? "accent" : "pos")])]), separator(), dimText("有過敏原或特殊飲食需求，請點「真人客服」確認。")], footer: [btnRow([msgBtn("我要訂位", "訂位", true), msgBtn("過敏原說明", "過敏原")])] }), MAIN_RAIL),
-  faq: (title, body, url = null) => flex(title, shell({ title, subtitle: store.short, contents: [bodyText(body)], footer: url ? [btnRow([uriBtn("開啟地圖", url, true), msgBtn("我要訂位", "訂位")])] : actions() }), MAIN_RAIL),
+  faq: (title, body, url = null, imageUrl = null) => flex(title, shell({ title, subtitle: store.short, contents: [bodyText(body)], hero: imageUrl ? { url: imageUrl } : null, footer: url ? [btnRow([uriBtn("開啟地圖", url, true), msgBtn("我要訂位", "訂位")])] : actions() }), MAIN_RAIL),
+  video: () => ({ type: "video", originalContentUrl: store.videoUrl, previewImageUrl: store.videoPreviewUrl || `${store.imageBaseUrl}/img/${store.id}/default` }),
+  videoUnavailable: () => text("這間店目前還沒有設定影片，請先看看菜單或直接詢問店家。", MAIN_RAIL),
   reservationTime: () => text("想訂哪一天、幾點？例如：週六 18:30。\n\n這是訂位需求收集，店員確認前不代表訂位成功。", qr.make([qr.msg("取消"), qr.msg("營業時間"), qr.msg("真人客服")])),
   reservationParty: () => text("幾位用餐？直接回覆人數即可，例如：4 位。", qr.make([qr.msg("取消"), qr.msg("真人客服")])),
   reservationName: () => text("請留訂位姓名或稱呼。送出後店員會確認是否保留座位。", qr.make([qr.msg("取消"), qr.msg("真人客服")])),

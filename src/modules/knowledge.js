@@ -23,10 +23,10 @@ export function classifyIntent(input = "") {
  */
 function answerFromCustomFaq(input, store) {
   const text = String(input).replace(/\s+/g, "").toLowerCase();
-  for (const item of Array.isArray(store?.faq) ? store.faq : []) {
+  for (const [faqIndex, item] of (Array.isArray(store?.faq) ? store.faq : []).entries()) {
     const words = Array.isArray(item.keywords) ? item.keywords : [];
     if (words.some((w) => w && text.includes(String(w).replace(/\s+/g, "").toLowerCase()))) {
-      return { type: "faq", title: item.title || "店家說明", body: item.answer };
+      return { type: "faq", title: item.title || "店家說明", body: item.answer, faqIndex, video: Boolean(item.video) };
     }
   }
   return null;

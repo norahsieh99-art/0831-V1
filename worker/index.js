@@ -13,7 +13,7 @@ import { createLineClient } from "./line.js";
 import { createDb, ensureSchema, scopeDb } from "./db.js";
 import { createApp } from "./app.js";
 import { joinForm, joinDone, storeForm, parseMenu, parseFaq } from "../src/enroll.js";
-import { deployRichMenu } from "./richmenu.js";
+import { deployRichMenu, chooseRichMenuImage } from "./richmenu.js";
 import { questionsCsv, customersCsv } from "../src/export.js";
 // wrangler.jsonc 的 Data rule 讓這個 import 直接拿到 ArrayBuffer（見 tools/make_richmenu_image.py）
 import richMenuImage from "../assets/richmenu-default.jpg";
@@ -73,6 +73,22 @@ export default {
     }
     if (path === "/") return new Response("line-bot on cloudflare workers", { status: 200 });
 
+    // LINE Flex/video 會從公開網址拉圖；動態圖片保留在 D1，不經靜態 import。
+    const imageRoute = path.match(/^\/img\/([a-z0-9-]+)\/([a-z0-9-]+)$/);
+    if (imageRoute && request.method === "GET") {
+      const code = norm(imageRoute[1]);
+      const tenant = await db.getTenant(code);
+      if (!tenant) return new Response("not found", { status: 404 });
+      const image = imageRoute[2] === "default"
+        ? { image: richMenuImage, content_type: "image/jpeg" }
+        : await db.getFaqImage(code, Number(imageRoute[2]));
+      if (!image?.image) return new Response("not found", { status: 404 });
+      return new Response(image.image, { headers: {
+        "content-type": image.content_type || "image/jpeg",
+        "cache-control": "public, max-age=3600",
+      } });
+    }
+
     // ---------- 每位學員一條 webhook ----------
     const hook = path.match(/^\/webhook\/([a-z0-9-]+)$/);
     if (hook && request.method === "POST") {
@@ -93,7 +109,7 @@ export default {
         return new Response("bad json", { status: 400 });
       }
       const app = createApp({
-        line, db: scopeDb(db, row.code), config: cfg, store: storeOf(row),
+        line, db: scopeDb(db, row.code), config: cfg, store: { ...storeOf(row), imageBaseUrl: base },
       });
       // 先回 200，事件在背景處理：LINE 要求快速回應，處理慢會被停用 webhook
       ctx.waitUntil(Promise.all(
@@ -156,8 +172,29 @@ export default {
         allergens: g("allergens") || "請店員確認。",
         menu: parseMenu(f.get("menu")),
         faq: parseFaq(f.get("faq")),
+        videoUrl: g("videoUrl"), videoPreviewUrl: g("videoPreviewUrl"),
       };
       await db.setTenantStore(code, JSON.stringify(store));
+      for (let i = 0; i < store.faq.length; i++) {
+        const file = f.get(`faqImage_${i}`);
+        if (file && typeof file.arrayBuffer === "function") {
+          if (file.size > 500 * 1024 || file.type !== "image/jpeg") return html(storeForm({ code, name: row.name, store, baseUrl: base }), 400);
+          await db.setFaqImage(code, i, await file.arrayBuffer(), "image/jpeg");
+        }
+      }
+      return Response.redirect(`${base}/me/${code}?saved=1`, 302);
+    }
+
+    const richMenuImagePost = path.match(/^\/me\/([a-z0-9-]+)\/richmenu-image$/);
+    if (richMenuImagePost && request.method === "POST") {
+      const code = norm(richMenuImagePost[1]);
+      const row = await db.getTenant(code);
+      if (!row) return new Response("unknown", { status: 404 });
+      const file = (await request.formData()).get("richMenuImage");
+      if (!file || typeof file.arrayBuffer !== "function" || file.type !== "image/jpeg" || file.size > 900 * 1024) {
+        return new Response("圖片必須先壓成 JPEG，且不得超過 900KB", { status: 400 });
+      }
+      await db.setRichMenuImage(code, await file.arrayBuffer(), "image/jpeg");
       return Response.redirect(`${base}/me/${code}?saved=1`, 302);
     }
 
@@ -188,7 +225,8 @@ export default {
       const row = await db.getTenant(code);
       if (!row) return new Response("unknown", { status: 404 });
       try {
-        const { richMenuId } = await deployRichMenu(row.channel_access_token, richMenuImage, {
+        const customImage = await db.getRichMenuImage(code);
+        const { richMenuId } = await deployRichMenu(row.channel_access_token, chooseRichMenuImage(customImage, richMenuImage), {
           name: `${row.name} 主選單`,
           chatBarText: "點這裡看菜單",
         });

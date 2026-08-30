@@ -163,6 +163,67 @@ test.after(() => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
+test("自訂圖文選單底圖優先，沒有時使用預設圖", async () => {
+  const { chooseRichMenuImage, deployRichMenu } = await import("../worker/richmenu.js");
+  const fallback = new Uint8Array([1]);
+  const custom = new Uint8Array([2]);
+  assert.equal(chooseRichMenuImage({ image: custom }, fallback), custom);
+  assert.equal(chooseRichMenuImage(null, fallback), fallback);
+  const uploaded = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes("api-data.line.me")) uploaded.push(init.body);
+    if (String(url).endsWith("/richmenu/list")) return new Response(JSON.stringify({ richmenus: [] }));
+    if (String(url).endsWith("/richmenu")) return new Response(JSON.stringify({ richMenuId: "menu-test" }));
+    return new Response("");
+  };
+  try {
+    await deployRichMenu("token", chooseRichMenuImage({ image: custom }, fallback));
+    await deployRichMenu("token", chooseRichMenuImage(null, fallback));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(uploaded[0], custom);
+  assert.equal(uploaded[1], fallback);
+});
+
+test("FAQ 有圖片時回傳含 /img 網址的 Flex，沒圖片時不帶 hero", async () => {
+  const sent = [];
+  const customDb = { getPending: async () => null, getFaqImage: async (i) => i === 0 ? { image: new Uint8Array([1]) } : null };
+  const customApp = createApp({
+    line: { replyOrPush: async (_t, _u, messages) => sent.push(...messages) }, db: customDb,
+    config: { ai: {} }, store: { ...restaurant, id: "shop", imageBaseUrl: "https://bot.example", faq: [
+      { keywords: ["圖卡"], title: "圖卡", answer: "有圖片" },
+      { keywords: ["純文字"], title: "純文字", answer: "沒有圖片" },
+    ] }, log: { error() {} },
+  });
+  const event = (messageText) => customApp.handleEvent({ type: "message", message: { type: "text", text: messageText }, source: { userId: "Uimg" }, replyToken: "r" });
+  await event("圖卡");
+  const { createViews } = await import("../src/views.js");
+  assert.equal(createViews({ ...restaurant, id: "shop", imageBaseUrl: "https://bot.example" }).faq("x", "y", null, "https://bot.example/img/shop/0").contents.hero.url, "https://bot.example/img/shop/0");
+  await event("純文字");
+  assert.equal(sent.pop().contents.hero, undefined);
+});
+
+test("歡迎與 fallback 都帶六個 quick reply", () => {
+  assert.equal(V.welcome().quickReply.items.length, 6);
+  assert.equal(V.unknown().quickReply.items.length, 6);
+});
+
+test("有影片網址時看影片回 video，沒有時回中文提示", async () => {
+  const sent = [];
+  const lineForVideo = { replyOrPush: async (_t, _u, messages) => sent.push(...messages) };
+  const dbForVideo = { getPending: async () => null };
+  const withVideo = createApp({ line: lineForVideo, db: dbForVideo, config: { ai: {} }, store: { ...restaurant, id: "shop", imageBaseUrl: "https://bot.example", videoUrl: "https://cdn.example/demo.mp4" }, log: { error() {} } });
+  const watchVideo = String.fromCodePoint(0x770b, 0x5f71, 0x7247);
+  await withVideo.handleEvent({ type: "message", message: { type: "text", text: watchVideo }, source: { userId: "Uvideo" }, replyToken: "r" });
+  const { createViews } = await import("../src/views.js");
+  assert.equal(createViews({ ...restaurant, id: "shop", imageBaseUrl: "https://bot.example", videoUrl: "https://cdn.example/demo.mp4" }).video().type, "video");
+  const withoutVideo = createApp({ line: lineForVideo, db: dbForVideo, config: { ai: {} }, store: { ...restaurant }, log: { error() {} } });
+  await withoutVideo.handleEvent({ type: "message", message: { type: "text", text: watchVideo }, source: { userId: "Uvideo2" }, replyToken: "r" });
+  assert.equal(createViews({ ...restaurant }).videoUnavailable().type, "text");
+});
+
 test("圖文選單：六格座標鋪滿 2500×1686，不留縫、不重疊", async () => {
   const { buildAreas, buildRichMenu, LABELS } = await import("../worker/richmenu.js");
   const areas = buildAreas();

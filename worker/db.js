@@ -73,6 +73,8 @@ CREATE TABLE IF NOT EXISTS messages (
 `CREATE INDEX IF NOT EXISTS idx_messages_user ON messages(line_user_id)`,
 `CREATE INDEX IF NOT EXISTS idx_reservations_user ON reservations(line_user_id)`,
 `CREATE INDEX IF NOT EXISTS idx_handoffs_user ON handoffs(line_user_id)`,
+`CREATE TABLE IF NOT EXISTS richmenu_images (tenant_code TEXT PRIMARY KEY, image BLOB NOT NULL, content_type TEXT NOT NULL DEFAULT 'image/jpeg', updated_at TEXT NOT NULL);`,
+`CREATE TABLE IF NOT EXISTS faq_images (tenant_code TEXT NOT NULL, faq_index INTEGER NOT NULL, image BLOB NOT NULL, content_type TEXT NOT NULL DEFAULT 'image/jpeg', updated_at TEXT NOT NULL, PRIMARY KEY (tenant_code, faq_index));`,
 ];
 
 let schemaReady;
@@ -219,6 +221,22 @@ export function createDb(D1) {
       const r = await D1.prepare("SELECT COUNT(*) AS n FROM tenants").first();
       return r?.n ?? 0;
     },
+    async setRichMenuImage(code, bytes, contentType = "image/jpeg") {
+      await D1.prepare(`INSERT INTO richmenu_images (tenant_code, image, content_type, updated_at) VALUES (?, ?, ?, ?)
+        ON CONFLICT(tenant_code) DO UPDATE SET image=excluded.image, content_type=excluded.content_type, updated_at=excluded.updated_at`)
+        .bind(code, bytes, contentType, now()).run();
+    },
+    getRichMenuImage(code) {
+      return D1.prepare("SELECT image, content_type FROM richmenu_images WHERE tenant_code = ?").bind(code).first();
+    },
+    async setFaqImage(code, faqIndex, bytes, contentType = "image/jpeg") {
+      await D1.prepare(`INSERT INTO faq_images (tenant_code, faq_index, image, content_type, updated_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(tenant_code, faq_index) DO UPDATE SET image=excluded.image, content_type=excluded.content_type, updated_at=excluded.updated_at`)
+        .bind(code, faqIndex, bytes, contentType, now()).run();
+    },
+    getFaqImage(code, faqIndex) {
+      return D1.prepare("SELECT image, content_type FROM faq_images WHERE tenant_code = ? AND faq_index = ?").bind(code, faqIndex).first();
+    },
   };
 }
 
@@ -237,5 +255,9 @@ export function scopeDb(db, code) {
     logMessage: (u, b, m) => db.logMessage(p(u), b, m),
     listQuestions: (limit) => db.listQuestions(code, limit),
     listCustomers: () => db.listCustomers(code),
+    setRichMenuImage: (bytes, contentType) => db.setRichMenuImage(code, bytes, contentType),
+    getRichMenuImage: () => db.getRichMenuImage(code),
+    setFaqImage: (faqIndex, bytes, contentType) => db.setFaqImage(code, faqIndex, bytes, contentType),
+    getFaqImage: (faqIndex) => db.getFaqImage(code, faqIndex),
   };
 }

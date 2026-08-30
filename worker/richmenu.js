@@ -54,6 +54,10 @@ export function buildRichMenu({ chatBarText = "點這裡", name = "主選單", l
   };
 }
 
+export function chooseRichMenuImage(customImage, defaultImage) {
+  return customImage?.image || defaultImage;
+}
+
 /**
  * 建立並啟用圖文選單。回傳 { richMenuId, replaced }。
  *

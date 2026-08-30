@@ -40,6 +40,7 @@ export function createApp({ line, db, config, log = console, store = restaurant 
   }
 
   async function onText(event, userId, msg) {
+    if (msg === "看影片") return reply(event, store.videoUrl ? V.video() : V.videoUnavailable());
     const pending = await db.getPending(userId);
     if (msg === "取消" && pending) {
       await db.clearPending(userId);
@@ -89,7 +90,13 @@ export function createApp({ line, db, config, log = console, store = restaurant 
 
     const result = answerFromKnowledge(msg, store);
     if (result?.type === "menu") return reply(event, V.menu());
-    if (result) return reply(event, V.faq(result.title, result.body, result.url));
+    if (result) {
+      if (result.video) return reply(event, store.videoUrl ? V.video() : V.videoUnavailable());
+      const image = result.type === "faq" && Number.isInteger(result.faqIndex) && db.getFaqImage
+        ? await db.getFaqImage(result.faqIndex) : null;
+      const imageUrl = image ? `${store.imageBaseUrl}/img/${store.id}/${result.faqIndex}` : null;
+      return reply(event, V.faq(result.title, result.body, result.url, imageUrl));
+    }
 
     const intent = classifyIntent(msg);
     if (intent === "reservation") return onText(event, userId, "訂位");
