@@ -10,7 +10,7 @@
 // 免費層的真正限制是「每次呼叫 10 毫秒 CPU 時間」——但等網路的時間不算 CPU 時間，
 // 這支 bot 九成時間在等 LINE API，實際 CPU 只用掉幾毫秒。
 import { createLineClient } from "./line.js";
-import { createDb, scopeDb } from "./db.js";
+import { createDb, ensureSchema, scopeDb } from "./db.js";
 import { createApp } from "./app.js";
 import { joinForm, joinDone, storeForm, parseMenu, parseFaq } from "../src/enroll.js";
 import restaurant from "../src/seed/restaurant.json";
@@ -46,6 +46,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+    await ensureSchema(env.DB);
     const db = createDb(env.DB);
     const base = env.PUBLIC_BASE_URL?.replace(/\/$/, "") || url.origin;
     const classCode = env.CLASS_JOIN_CODE || "";

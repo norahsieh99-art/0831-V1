@@ -9,6 +9,64 @@
 // 免費層每天有寫入行數上限，不該每次請求都跑 CREATE TABLE IF NOT EXISTS。
 const PENDING_TTL_MIN = 10;
 
+// Cloudflare 的 Git 部署會建立空白 D1，但不會替學生執行 schema.sql。
+// 同一個 Worker isolate 只初始化一次；CREATE IF NOT EXISTS 讓多個 isolate
+// 同時冷啟動時仍可安全重試。
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS tenants (
+  code TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  channel_secret TEXT NOT NULL,
+  channel_access_token TEXT NOT NULL,
+  store_json TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pending (
+  line_user_id TEXT PRIMARY KEY,
+  mode TEXT NOT NULL,
+  payload TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reservations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_user_id TEXT NOT NULL,
+  requested_at TEXT NOT NULL,
+  party_size TEXT NOT NULL,
+  contact_name TEXT NOT NULL,
+  status TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS handoffs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_user_id TEXT NOT NULL,
+  topic TEXT NOT NULL,
+  status TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_user_id TEXT NOT NULL,
+  content TEXT NOT NULL,
+  priority TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reservations_user ON reservations(line_user_id);
+CREATE INDEX IF NOT EXISTS idx_handoffs_user ON handoffs(line_user_id);
+`;
+
+let schemaReady;
+
+export function ensureSchema(D1) {
+  if (!schemaReady) {
+    schemaReady = D1.exec(SCHEMA_SQL).catch((error) => {
+      schemaReady = null;
+      throw error;
+    });
+  }
+  return schemaReady;
+}
+
 export function createDb(D1) {
   const now = () => new Date().toISOString();
 
