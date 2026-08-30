@@ -65,11 +65,33 @@ export function openDb(dataDir, fileName = "bot.sqlite") {
       priority TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_user_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  matched TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
   `);
 
   const now = () => new Date().toISOString();
 
+  const nowIso = () => new Date().toISOString();
   return {
+    // 聊天紀錄：沉睡客與常見問題都從這裡算出來，不必手動貼標籤
+    logMessage(userId, body, matched) {
+      db.prepare("INSERT INTO messages (line_user_id, body, matched, created_at) VALUES (?, ?, ?, ?)")
+        .run(userId, String(body).slice(0, 500), matched, nowIso());
+    },
+    listQuestions(limit = 2000) {
+      return db.prepare("SELECT line_user_id, body, matched, created_at FROM messages ORDER BY created_at DESC LIMIT ?").all(limit);
+    },
+    listCustomers() {
+      return db.prepare(`SELECT line_user_id, COUNT(*) AS asked, MIN(created_at) AS first_at,
+                                MAX(created_at) AS last_at,
+                                SUM(CASE WHEN matched = 'unknown' THEN 1 ELSE 0 END) AS unanswered
+                           FROM messages GROUP BY line_user_id ORDER BY last_at DESC`).all();
+    },
     raw: db,
 
     // ---- 綁定：一個 LINE 使用者對應一個店家／帳號 ----

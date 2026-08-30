@@ -193,3 +193,45 @@ test("圖文選單：六格座標鋪滿 2500×1686，不留縫、不重疊", asy
   assert.equal(menu.size.width, 2500);
   assert.equal(menu.selected, true);
 });
+
+test("聊天紀錄：問話被記下來，答不出來的排最前面", async () => {
+  const { questionsCsv, customersCsv, daysBetween, labeller } = await import("../src/export.js");
+
+  // 幾天沒來要用日期算，不要被時區推成前一天
+  assert.equal(daysBetween("2026-07-01T23:50:00Z", "2026-07-31T00:10:00Z"), 30);
+  assert.equal(daysBetween("", "2026-07-31T00:00:00Z"), 0);
+
+  // 代號穩定：同一個人永遠同一個代號，換人才換
+  const label = labeller();
+  assert.equal(label("U-aaa"), "客A01");
+  assert.equal(label("U-bbb"), "客A02");
+  assert.equal(label("U-aaa"), "客A01");
+
+  const csv = questionsCsv([
+    { line_user_id: "U-aaa", body: "幾點開", matched: "hours", created_at: "2026-07-02T03:00:00Z" },
+    { line_user_id: "U-bbb", body: "可以帶狗嗎", matched: "unknown", created_at: "2026-07-01T03:00:00Z" },
+  ]);
+  const lines = csv.trim().split("\r\n");
+  // 答不出來的要排在第一列（表頭之後），那才是老闆今天要動手改的
+  assert.match(lines[1], /可以帶狗嗎/);
+  assert.match(lines[1], /沒有/);
+  assert.match(lines[2], /幾點開/);
+  assert.ok(csv.startsWith("﻿"), "缺 BOM，Excel 開起來會是亂碼");
+
+  // 半形逗號、雙引號、換行都會把 Excel 的欄位拆掉，必須被跳脫。
+  // （全形「，」不用跳脫，所以這裡要測的是半形那個。）
+  const tricky = questionsCsv([
+    { line_user_id: "U-a", body: '有停車嗎, 要"錢"嗎\n還是免費', matched: "unknown", created_at: "2026-07-02T03:00:00Z" },
+  ]).trim();
+  const dataRow = tricky.slice(tricky.indexOf("\r\n") + 2);
+  assert.match(dataRow, /"有停車嗎, 要""錢""嗎\n還是免費"/);
+  // 表頭 5 欄 → 資料列在引號外面只能剩 4 個逗號
+  const outside = dataRow.replace(/"(?:[^"]|"")*"/g, "");
+  assert.equal((outside.match(/,/g) || []).length, 4);
+
+  const cust = customersCsv(
+    [{ line_user_id: "U-aaa", asked: 5, first_at: "2026-05-01T00:00:00Z", last_at: "2026-06-01T00:00:00Z", unanswered: 2 }],
+    "2026-07-01T00:00:00Z",
+  ).trim().split("\r\n")[1];
+  assert.equal(cust, "客A01,5,2026-05-01,2026-06-01,30,2");
+});

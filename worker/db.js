@@ -61,6 +61,16 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at TEXT NOT NULL
 );
 `,
+`
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_user_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  matched TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+`,
+`CREATE INDEX IF NOT EXISTS idx_messages_user ON messages(line_user_id)`,
 `CREATE INDEX IF NOT EXISTS idx_reservations_user ON reservations(line_user_id)`,
 `CREATE INDEX IF NOT EXISTS idx_handoffs_user ON handoffs(line_user_id)`,
 ];
@@ -140,6 +150,36 @@ export function createDb(D1) {
       return { id: r?.id, content, priority };
     },
 
+    // ---- 聊天紀錄：沉睡客與常見問題的唯一資料來源 ----
+    // 只記客人主動問的問題。訂位流程裡他打的姓名、給建議的內容都不進這裡，
+    // 那兩種各自存在 reservations／feedback，而且含個資。
+    async logMessage(userId, body, matched) {
+      await D1.prepare(
+        `INSERT INTO messages (line_user_id, body, matched, created_at) VALUES (?, ?, ?, ?)`,
+      ).bind(userId, String(body).slice(0, 500), matched, now()).run();
+    },
+    /** 某位學員的所有問話，新的在前。prefix 是 scopeDb 加的租戶前綴。 */
+    async listQuestions(prefix, limit = 2000) {
+      const { results = [] } = await D1.prepare(
+        `SELECT line_user_id, body, matched, created_at FROM messages
+          WHERE line_user_id LIKE ? ORDER BY created_at DESC LIMIT ?`,
+      ).bind(`${prefix}::%`, limit).all();
+      return results;
+    },
+    /** 每位客人一列：來過幾次、第一次、最後一次、答不出來幾次。 */
+    async listCustomers(prefix) {
+      const { results = [] } = await D1.prepare(
+        `SELECT line_user_id,
+                COUNT(*) AS asked,
+                MIN(created_at) AS first_at,
+                MAX(created_at) AS last_at,
+                SUM(CASE WHEN matched = 'unknown' THEN 1 ELSE 0 END) AS unanswered
+           FROM messages WHERE line_user_id LIKE ?
+          GROUP BY line_user_id ORDER BY last_at DESC`,
+      ).bind(`${prefix}::%`).all();
+      return results;
+    },
+
     // ---- 多租戶：一位學員一列 ----
     async upsertTenant({ code, name, channelSecret, channelAccessToken, storeJson = null }) {
       const t = now();
@@ -194,5 +234,8 @@ export function scopeDb(db, code) {
     createHandoff: (u, t) => db.createHandoff(p(u), t),
     updateHandoff: (id, u, t) => db.updateHandoff(id, p(u), t),
     createFeedback: (u, c, pr) => db.createFeedback(p(u), c, pr),
+    logMessage: (u, b, m) => db.logMessage(p(u), b, m),
+    listQuestions: (limit) => db.listQuestions(code, limit),
+    listCustomers: () => db.listCustomers(code),
   };
 }

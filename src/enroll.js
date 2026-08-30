@@ -134,6 +134,21 @@ ${saved ? '<div class="box ok"><b>已儲存。</b>拿你的手機傳「營業時
     <textarea name="faq" rows="7">${esc(faqText)}</textarea></label>
   <button type="submit">儲存</button>
 </form>
+<h2>客人問過什麼</h2>
+<p class="lead">Bot 自己記的，你不用貼標籤、不用登記。開店一個月後這兩份檔案最有用。</p>
+<div class="box">
+  <a class="url" style="text-decoration:none" href="/me/${esc(code)}/questions.csv">下載：客人問過的每一句話</a>
+  <b>怎麼用：</b>用 Excel 打開，先看「Bot 答出來了嗎」那欄寫「沒有」的幾列。
+  那些就是客人真的會問、而你還沒教過它的問題——把答案填到上面的「我的問答」，
+  下次客人問就答得出來了。
+</div>
+<div class="box">
+  <a class="url" style="text-decoration:none" href="/me/${esc(code)}/customers.csv">下載：每位客人幾天沒來</a>
+  <b>怎麼用：</b>「幾天沒來」超過你店的正常回訪間隔（小吃店大約 30 天、
+  正餐店大約 45 天）的那幾位，就是該傳訊息喚回的人。這個數字是算出來的，
+  不用你判斷、也不用你去點。
+</div>
+
 <h2>圖文選單</h2>
 <p class="lead">客人打開你的 LINE，鍵盤上方那六格。按一次就好，不用自己畫圖、不用拉框。</p>
 ${menuId ? '<div class="box ok"><b>選單已經上線。</b>拿你的手機打開跟這個帳號的對話，'

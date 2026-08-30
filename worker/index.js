@@ -14,6 +14,7 @@ import { createDb, ensureSchema, scopeDb } from "./db.js";
 import { createApp } from "./app.js";
 import { joinForm, joinDone, storeForm, parseMenu, parseFaq } from "../src/enroll.js";
 import { deployRichMenu } from "./richmenu.js";
+import { questionsCsv, customersCsv } from "../src/export.js";
 // wrangler.jsonc 的 Data rule 讓這個 import 直接拿到 ArrayBuffer（見 tools/make_richmenu_image.py）
 import richMenuImage from "../assets/richmenu-default.jpg";
 import restaurant from "../src/seed/restaurant.json";
@@ -158,6 +159,25 @@ export default {
       };
       await db.setTenantStore(code, JSON.stringify(store));
       return Response.redirect(`${base}/me/${code}?saved=1`, 302);
+    }
+
+    // ---------- 下載聊天紀錄 ----------
+    // 沉睡客、常見問題都從這兩份算出來，不必在後台手動貼標籤。
+    const csv = path.match(/^\/me\/([a-z0-9-]+)\/(questions|customers)\.csv$/);
+    if (csv) {
+      const code = norm(csv[1]);
+      const row = await db.getTenant(code);
+      if (!row) return new Response("unknown", { status: 404 });
+      const scoped = scopeDb(db, code);
+      const body = csv[2] === "questions"
+        ? questionsCsv(await scoped.listQuestions())
+        : customersCsv(await scoped.listCustomers(), new Date().toISOString());
+      return new Response(body, {
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": `attachment; filename="${code}-${csv[2]}.csv"`,
+        },
+      });
     }
 
     // ---------- 一鍵產生圖文選單 ----------

@@ -47,5 +47,14 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at TEXT NOT NULL
 );
 
+-- 客人問過的每一句話。沉睡客、常見問題都從這裡算出來，不必手動貼標籤。
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  line_user_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  matched TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_reservations_user ON reservations(line_user_id);
 CREATE INDEX IF NOT EXISTS idx_handoffs_user ON handoffs(line_user_id);
