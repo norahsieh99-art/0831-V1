@@ -13,11 +13,7 @@
       "database_name": "xiaowei-bot",
       "database_id": ""   // 留空：學員用 Deploy 按鈕時 Cloudflare 會自動建立並填入
     }
-  ],
-  "vars": {
-    "GEMINI_MODEL": "gemini-3.7-flash",
-    "AI_DAILY_LIMIT": "12"
-  }
+  ]
   // 機密不寫在這裡。用 npx wrangler secret put <NAME> 設定：
   //   CLASS_JOIN_CODE  課程通行碼（擋不相干的人報名）
   //   ADMIN_TOKEN      老師查全班進度用

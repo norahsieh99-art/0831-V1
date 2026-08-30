@@ -77,7 +77,7 @@ myCard(store, data) {
 ```bash
 npm install
 npm run preflight              # 檢查 node/npm/CLI/Chrome/Python/.env，有 ❌ 先修
-cp .env.example .env           # 填 LINE_CHANNEL_SECRET / LINE_CHANNEL_ACCESS_TOKEN
+cp docs/local-env.example .env # 填 LINE_CHANNEL_SECRET / LINE_CHANNEL_ACCESS_TOKEN
 npm test                       # 假 client 跑 follow→開通→選單→postback→圖片，不需要真憑證
 npm run dev                    # 本機起服務（讀 .env、存檔自動重啟）
 npm run catalog                # 產 docs/catalog.html + catalog.pdf（要 Chrome）

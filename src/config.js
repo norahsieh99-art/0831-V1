@@ -9,7 +9,7 @@ function required(name, hint) {
   const v = process.env[name];
   if (v) return v;
   if (TEST_MODE) return `test-${name.toLowerCase()}`;
-  throw new Error(`缺少環境變數 ${name}${hint ? `（${hint}）` : ""}。請複製 .env.example 成 .env 並填值。`);
+  throw new Error(`缺少環境變數 ${name}${hint ? `（${hint}）` : ""}。請複製 docs/local-env.example 成 .env 並填值。`);
 }
 
 export const config = {

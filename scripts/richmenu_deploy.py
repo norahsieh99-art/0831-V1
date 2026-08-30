@@ -56,7 +56,7 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 load_env()
 TOKEN = os.environ.get("LINE_CHANNEL_ACCESS_TOKEN")
 if not TOKEN:
-    sys.exit("缺 LINE_CHANNEL_ACCESS_TOKEN：複製 .env.example 成 .env 並填值")
+    sys.exit("缺 LINE_CHANNEL_ACCESS_TOKEN：複製 docs/local-env.example 成 .env 並填值")
 # uri action 要在讀完 .env 之後才定案
 ACTIONS[-1]["uri"] = os.environ.get("PUBLIC_BASE_URL") or "https://line.me"
 

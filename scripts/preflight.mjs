@@ -74,7 +74,7 @@ add("中文字型", Boolean(font), font || "找不到常見 CJK 字型", font ? 
 
 // ---- 9. .env 必要變數 ----
 const envExists = fs.existsSync(".env");
-add(".env 檔案", envExists, envExists ? "存在" : "不存在", envExists ? "" : "cp .env.example .env 後填值");
+add(".env 檔案", envExists, envExists ? "存在" : "不存在", envExists ? "" : "cp docs/local-env.example .env 後填值");
 for (const key of ["LINE_CHANNEL_SECRET", "LINE_CHANNEL_ACCESS_TOKEN"]) {
   const has = Boolean(process.env[key]);
   add(`env ${key}`, has, has ? `已設定（${String(process.env[key]).length} 字元）` : "缺", has ? "" : "到 LINE Developers Console 複製後填進 .env");

@@ -20,7 +20,7 @@ process.chdir(root);
 if (fs.existsSync(".env")) process.loadEnvFile(".env");
 
 const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
-if (!token) fail("缺 LINE_CHANNEL_ACCESS_TOKEN。複製 .env.example 成 .env 並填入 channel access token。");
+if (!token) fail("缺 LINE_CHANNEL_ACCESS_TOKEN。複製 docs/local-env.example 成 .env 並填入 channel access token。");
 
 const { createLineClient } = await import("../src/line/client.js");
 const line = createLineClient({ channelAccessToken: token, channelSecret: process.env.LINE_CHANNEL_SECRET || "" });

@@ -17,6 +17,8 @@ D1 資料庫並綁好、部署到**你自己的 Cloudflare 帳號**，最後給�
 4. 用手機加好友，傳「營業時間」試試看
 5. 之後想改店名、營業時間、菜單，開 `https://你的網址/me/你的代號`
 
+部署頁不要求 token，並不是省略接線：它只建立 Worker 與 D1。下一步 `/join` 才要由學生親手貼自己的 LINE Channel secret 與 access token，理解憑證、Webhook 與店家資料的關係，也避免把憑證混進共用的部署設定。
+
 ### 為什麼用 Cloudflare 而不是別的
 
 | | Render 免費 | **Cloudflare Workers 免費** |
@@ -50,7 +52,7 @@ npm test            # 不用任何憑證，假 LINE client 跑完整流程
 看到 `pass 10`、`fail 0` 就代表目前範例在你的環境跑得起來。接著：
 
 ```bash
-cp .env.example .env
+cp docs/local-env.example .env
 # 到 LINE Developers Console 建 Messaging API channel，把 secret 與 access token 填進 .env
 npm run preflight   # 檢查工具鏈與 .env，有 ❌ 先修
 npm run dev         # 本機 http://localhost:3000/healthz 應該回 {"ok":true,…}

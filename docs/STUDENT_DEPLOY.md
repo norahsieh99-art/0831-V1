@@ -84,7 +84,7 @@ Use this template → Create a new repository
 git clone https://github.com/<你的帳號>/my-restaurant-line-bot.git
 Set-Location .\my-restaurant-line-bot
 npm install
-Copy-Item .env.example .env
+Copy-Item .\docs\local-env.example .env
 npm test
 ```
 
