@@ -102,7 +102,7 @@ export function joinDone({ code, name, baseUrl }) {
 </div>`);
 }
 
-export function storeForm({ code, name, store, baseUrl, saved = false }) {
+export function storeForm({ code, name, store, baseUrl, saved = false, menuId = "", menuErr = "" }) {
   const menuText = (store.menu || []).map((m) => `${m.name},${m.price}`).join("\n");
   const faqText = (store.faq || [])
     .map((f) => `${(f.keywords || []).join(",")} = ${f.answer || ""}`).join("\n");
@@ -134,6 +134,20 @@ ${saved ? '<div class="box ok"><b>已儲存。</b>拿你的手機傳「營業時
     <textarea name="faq" rows="7">${esc(faqText)}</textarea></label>
   <button type="submit">儲存</button>
 </form>
+<h2>圖文選單</h2>
+<p class="lead">客人打開你的 LINE，鍵盤上方那六格。按一次就好，不用自己畫圖、不用拉框。</p>
+${menuId ? '<div class="box ok"><b>選單已經上線。</b>拿你的手機打開跟這個帳號的對話，'
+  + '鍵盤上面會出現六格。點「營業時間」試試看。<br><small>選單編號 ' + esc(menuId) + '</small></div>' : ""}
+${menuErr ? '<div class="box warn"><span class="err">產生失敗：' + esc(menuErr) + '</span><br>'
+  + '最常見的原因是 Channel access token 貼錯或已經換過。回 /join 重填一次即可。</div>' : ""}
+<form method="post" action="/me/${esc(code)}/richmenu">
+  <button type="submit">產生我的六格選單</button>
+</form>
+<div class="box">
+  <b>六格分別是：</b>菜單、營業時間、怎麼去、訂位、使用說明、真人客服。<br>
+  客人點哪一格，等於他自己打了那四個字，Bot 就照你上面填的資料回答。<br>
+  再按一次會用新資料重做一張，舊的自動刪掉。
+</div>
 <div class="box"><b>你的 Webhook 網址：</b><span class="url">${esc(baseUrl)}/webhook/${esc(code)}</span></div>`);
 }
 

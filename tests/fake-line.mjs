@@ -162,3 +162,34 @@ test.after(() => {
   db.raw.close();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
+
+test("圖文選單：六格座標鋪滿 2500×1686，不留縫、不重疊", async () => {
+  const { buildAreas, buildRichMenu, LABELS } = await import("../worker/richmenu.js");
+  const areas = buildAreas();
+  assert.equal(areas.length, 6);
+
+  // 右邊界與下邊界必須剛好等於整張圖，除不盡的餘數要補在最後一欄/列
+  const right = Math.max(...areas.map((a) => a.bounds.x + a.bounds.width));
+  const bottom = Math.max(...areas.map((a) => a.bounds.y + a.bounds.height));
+  assert.equal(right, 2500);
+  assert.equal(bottom, 1686);
+
+  // 面積總和等於整張圖 → 沒有縫也沒有重疊
+  const area = areas.reduce((n, a) => n + a.bounds.width * a.bounds.height, 0);
+  assert.equal(area, 2500 * 1686);
+
+  // 每格點下去送出的字，必須是 app.js 的 MENU_WORDS 認得的
+  const MENU_WORDS = ["菜單", "營業時間", "怎麼去", "訂位", "真人客服", "給建議", "使用說明", "過敏原", "取消"];
+  for (const a of areas) {
+    assert.equal(a.action.type, "message");
+    assert.ok(MENU_WORDS.includes(a.action.text), `選單送出「${a.action.text}」但 bot 不認得`);
+    assert.ok(a.action.label.length <= 20);
+  }
+  assert.deepEqual(areas.map((a) => a.action.text), LABELS);
+
+  // chatBarText 超過 14 字會被 LINE 退件，這裡要先截掉
+  const menu = buildRichMenu({ chatBarText: "這串字故意寫得超過十四個字看會不會被截掉" });
+  assert.ok(menu.chatBarText.length <= 14);
+  assert.equal(menu.size.width, 2500);
+  assert.equal(menu.selected, true);
+});

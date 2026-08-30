@@ -6,6 +6,11 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
+  // 讓 worker 可以直接 import 圖文選單底圖，拿到 ArrayBuffer 再丟給 LINE。
+  // 不這樣做就得把圖放到外部網址，多一個會壞掉的相依。
+  "rules": [
+    { "type": "Data", "globs": ["**/*.jpg"], "fallthrough": true }
+  ],
   "observability": { "enabled": true },
   "d1_databases": [
     {

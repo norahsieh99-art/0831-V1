@@ -13,6 +13,9 @@ import { createLineClient } from "./line.js";
 import { createDb, ensureSchema, scopeDb } from "./db.js";
 import { createApp } from "./app.js";
 import { joinForm, joinDone, storeForm, parseMenu, parseFaq } from "../src/enroll.js";
+import { deployRichMenu } from "./richmenu.js";
+// wrangler.jsonc 的 Data rule 讓這個 import 直接拿到 ArrayBuffer（見 tools/make_richmenu_image.py）
+import richMenuImage from "../assets/richmenu-default.jpg";
 import restaurant from "../src/seed/restaurant.json";
 
 const DEFAULT_STORE = {
@@ -133,6 +136,8 @@ export default {
       return html(storeForm({
         code: row.code, name: row.name, store: storeOf(row),
         baseUrl: base, saved: url.searchParams.get("saved") === "1",
+        menuId: url.searchParams.get("menu") || "",
+        menuErr: url.searchParams.get("menuerr") || "",
       }));
     }
     const mePost = path.match(/^\/me\/([a-z0-9-]+)\/store$/);
@@ -153,6 +158,24 @@ export default {
       };
       await db.setTenantStore(code, JSON.stringify(store));
       return Response.redirect(`${base}/me/${code}?saved=1`, 302);
+    }
+
+    // ---------- 一鍵產生圖文選單 ----------
+    // 手動在 LINE 後台畫六格要 15 分鐘，這裡三個 API 呼叫做完，約 3 秒。
+    const menuPost = path.match(/^\/me\/([a-z0-9-]+)\/richmenu$/);
+    if (menuPost && request.method === "POST") {
+      const code = norm(menuPost[1]);
+      const row = await db.getTenant(code);
+      if (!row) return new Response("unknown", { status: 404 });
+      try {
+        const { richMenuId } = await deployRichMenu(row.channel_access_token, richMenuImage, {
+          name: `${row.name} 主選單`,
+          chatBarText: "點這裡看菜單",
+        });
+        return Response.redirect(`${base}/me/${code}?menu=${encodeURIComponent(richMenuId)}`, 302);
+      } catch (e) {
+        return Response.redirect(`${base}/me/${code}?menuerr=${encodeURIComponent(e.message.slice(0, 160))}`, 302);
+      }
     }
 
     // ---------- 老師看全班進度（只回末四碼）----------
