@@ -132,6 +132,33 @@ test("輸出符合 LINE 基本長度限制", () => {
   }
 });
 
+test("店家自己加的問答，優先於內建規則", async () => {
+  const { parseFaq } = await import("../src/enroll.js");
+  const { answerFromKnowledge } = await import("../src/modules/knowledge.js");
+
+  // 表單上一行一題：關鍵字,關鍵字 = 回答。格式壞掉的行要被略過，不能讓 Bot 掛掉
+  const faq = parseFaq([
+    "停車,車位,停哪 = 門口不能停，走兩分鐘有市民停車場",
+    "外送 = 只上 Uber Eats",
+    "這行沒有等號",
+    " = 只有等號沒有關鍵字",
+  ].join("
+"));
+  assert.equal(faq.length, 2);
+  assert.deepEqual(faq[0].keywords, ["停車", "車位", "停哪"]);
+
+  const store = { hours: "07:00–14:00", closed: "週二公休", address: "板橋", allergens: "含海鮮", menu: [], faq };
+
+  // 客人打「有停車嗎」，關鍵字「停車」要命中店家自己寫的答案
+  assert.equal(answerFromKnowledge("有停車嗎", store).body, "門口不能停，走兩分鐘有市民停車場");
+  // 沒設過的題目仍走內建規則
+  assert.equal(answerFromKnowledge("幾點開", store).title, "營業時間");
+  // 完全沒設過也沒內建的，回 null（交給真人，不亂答）
+  assert.equal(answerFromKnowledge("你們有 wifi 嗎", store), null);
+  // 沒有 faq 欄位的店也不能壞
+  assert.equal(answerFromKnowledge("有停車嗎", { ...store, faq: undefined }), null);
+});
+
 test.after(() => {
   db.raw.close();
   fs.rmSync(dataDir, { recursive: true, force: true });

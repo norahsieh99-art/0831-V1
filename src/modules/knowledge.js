@@ -16,7 +16,25 @@ export function classifyIntent(input = "") {
   return "unknown";
 }
 
+/**
+ * 店家自己加的問答（store.faq）。排在內建規則之前，因為那是店家親手寫的，
+ * 一定比通用規則準。格式：[{ keywords: ["停車","車位"], answer: "門口不能停…" }]
+ * 比對方式故意做得寬鬆：客人打「有停車嗎」也要命中「停車」。
+ */
+function answerFromCustomFaq(input, store) {
+  const text = String(input).replace(/\s+/g, "").toLowerCase();
+  for (const item of Array.isArray(store?.faq) ? store.faq : []) {
+    const words = Array.isArray(item.keywords) ? item.keywords : [];
+    if (words.some((w) => w && text.includes(String(w).replace(/\s+/g, "").toLowerCase()))) {
+      return { type: "faq", title: item.title || "店家說明", body: item.answer };
+    }
+  }
+  return null;
+}
+
 export function answerFromKnowledge(input, store = restaurant) {
+  const custom = answerFromCustomFaq(input, store);
+  if (custom) return custom;
   switch (classifyIntent(input)) {
     case "hours": return { type: "faq", title: "營業時間", body: `${store.hours}\n${store.closed}` };
     case "location": return { type: "location", title: "地址與交通", body: store.address, url: store.mapUrl };

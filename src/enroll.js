@@ -104,6 +104,8 @@ export function joinDone({ code, name, baseUrl }) {
 
 export function storeForm({ code, name, store, baseUrl, saved = false }) {
   const menuText = (store.menu || []).map((m) => `${m.name},${m.price}`).join("\n");
+  const faqText = (store.faq || [])
+    .map((f) => `${(f.keywords || []).join(",")} = ${f.answer || ""}`).join("\n");
   return page(`${name}：改成我的店`, `
 <h1>改成你的店</h1>
 <p class="lead">代號 <code>${esc(code)}</code>。改完按儲存，客人馬上就會收到新的內容。</p>
@@ -125,9 +127,26 @@ ${saved ? '<div class="box ok"><b>已儲存。</b>拿你的手機傳「營業時
   <label>過敏原說明
     <small>不確定就寫「請店員確認」。這一項 Bot 不會自己編。</small>
     <input name="allergens" value="${esc(store.allergens || "")}"></label>
+  <label>我的問答（客人問什麼，Bot 就回什麼）
+    <small>一行一題，格式：<code>關鍵字,關鍵字,關鍵字 = 回答</code><br>
+    例：<code>停車,車位,停哪 = 門口不能停，走兩分鐘有市民停車場，一小時 20 元。</code><br>
+    關鍵字要寫<b>客人真的會打的字</b>。這一區的答案優先於系統內建的回答。</small>
+    <textarea name="faq" rows="7">${esc(faqText)}</textarea></label>
   <button type="submit">儲存</button>
 </form>
 <div class="box"><b>你的 Webhook 網址：</b><span class="url">${esc(baseUrl)}/webhook/${esc(code)}</span></div>`);
+}
+
+/** 把「關鍵字,關鍵字 = 回答」一行行解析成 faq 陣列。格式寫錯的行直接略過，不要讓 Bot 壞掉。 */
+export function parseFaq(raw) {
+  return String(raw || "").split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
+    const i = line.indexOf("=");
+    if (i < 1) return null;
+    const keywords = line.slice(0, i).split(/[,，]/).map((k) => k.trim()).filter(Boolean);
+    const answer = line.slice(i + 1).trim();
+    if (!keywords.length || !answer) return null;
+    return { keywords, answer, title: keywords[0] };
+  }).filter(Boolean);
 }
 
 export function parseMenu(raw) {

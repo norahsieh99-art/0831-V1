@@ -12,7 +12,7 @@
 import { createLineClient } from "./line.js";
 import { createDb, scopeDb } from "./db.js";
 import { createApp } from "./app.js";
-import { joinForm, joinDone, storeForm, parseMenu } from "../src/enroll.js";
+import { joinForm, joinDone, storeForm, parseMenu, parseFaq } from "../src/enroll.js";
 import restaurant from "../src/seed/restaurant.json";
 
 const DEFAULT_STORE = {
@@ -148,6 +148,7 @@ export default {
         mapUrl: g("mapUrl"), phone: g("phone"),
         allergens: g("allergens") || "請店員確認。",
         menu: parseMenu(f.get("menu")),
+        faq: parseFaq(f.get("faq")),
       };
       await db.setTenantStore(code, JSON.stringify(store));
       return Response.redirect(`${base}/me/${code}?saved=1`, 302);

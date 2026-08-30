@@ -9,7 +9,7 @@ import { createLineClient } from "./line/client.js";
 import { openDb } from "./db.js";
 import { createApp } from "./app.js";
 import { createTenantRegistry } from "./tenants.js";
-import { joinForm, joinDone, storeForm, parseMenu } from "./enroll.js";
+import { joinForm, joinDone, storeForm, parseMenu, parseFaq } from "./enroll.js";
 
 const line = createLineClient(config.line);
 const db = openDb(config.dataDir);
@@ -117,7 +117,8 @@ server.post("/me/:code/store", form, (req, res) => {
     mapUrl: String(v.mapUrl || "").trim(),
     phone: String(v.phone || "").trim(),
     allergens: String(v.allergens || "").trim() || "請店員確認。",
-    menu: parseMenu(v.menu) };
+    menu: parseMenu(v.menu),
+    faq: parseFaq(v.faq) };
   db.setTenantStore(code, JSON.stringify(store));
   tenants.invalidate(code);
   res.redirect(`/me/${code}?saved=1`);
