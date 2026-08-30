@@ -14,9 +14,16 @@
     "catalog": "node scripts/render-catalog.mjs",
     "admin": "node scripts/line-admin.mjs",
     "preflight": "node scripts/preflight.mjs",
-    "bootstrap": "node scripts/bootstrap.mjs"
+    "bootstrap": "node scripts/bootstrap.mjs",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "wrangler deploy",
+    "cf:db": "wrangler d1 execute xiaowei-bot --remote --file=worker/schema.sql",
+    "cf:tail": "wrangler tail"
   },
   "dependencies": {
     "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
   }
 }

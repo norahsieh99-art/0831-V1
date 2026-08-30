@@ -1,0 +1,25 @@
+{
+  // Cloudflare Workers 設定。學員用「Deploy to Cloudflare」按鈕部署時，
+  // Cloudflare 會依這個檔自動幫他建立 D1 資料庫並綁好。
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "xiaowei-restaurant-line-bot",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-08-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xiaowei-bot",
+      "database_id": ""   // 留空：學員用 Deploy 按鈕時 Cloudflare 會自動建立並填入
+    }
+  ],
+  "vars": {
+    "GEMINI_MODEL": "gemini-3.7-flash",
+    "AI_DAILY_LIMIT": "12"
+  }
+  // 機密不寫在這裡。用 npx wrangler secret put <NAME> 設定：
+  //   CLASS_JOIN_CODE  課程通行碼（擋不相干的人報名）
+  //   ADMIN_TOKEN      老師查全班進度用
+  //   GEMINI_API_KEY   選做
+}

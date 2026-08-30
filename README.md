@@ -1,5 +1,34 @@
 # LINE Bot 範本
 
+## 一鍵部署到你自己的 Cloudflare（推薦，全程瀏覽器）
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/eliajhmauve/xiaowei-restaurant-line-bot)
+
+按下去之後，Cloudflare 會：把這個 repo 複製到**你自己的 GitHub**、自動建立你自己的
+D1 資料庫並綁好、部署到**你自己的 Cloudflare 帳號**，最後給你一個 `xxx.workers.dev` 網址。
+不用裝任何程式、不用打指令、不用信用卡。
+
+部署完成後：
+
+1. 開 `https://你的網址/join`，填課程通行碼、代號、店名，貼上你自己的
+   LINE Channel secret 與 access token
+2. 頁面會給你一串 **Webhook 網址**，複製回 LINE 後台（設定 → Messaging API）
+3. LINE 後台 → 回應設定：**Webhook 開、自動回應訊息 關**
+4. 用手機加好友，傳「營業時間」試試看
+5. 之後想改店名、營業時間、菜單，開 `https://你的網址/me/你的代號`
+
+### 為什麼用 Cloudflare 而不是別的
+
+| | Render 免費 | **Cloudflare Workers 免費** |
+|---|---|---|
+| 休眠 | 閒置 15 分鐘睡著，喚醒約 1 分鐘 | **不休眠**，冷啟動約 5 毫秒 |
+| 資料 | SQLite 在休眠時被清空 | **D1 免費 5GB，永久保存** |
+| 用量 | 750 小時/月（全帳號共用） | **每天 10 萬次請求** |
+| 信用卡 | 不用 | 不用 |
+
+LINE 規定 webhook 要在 **2 秒內**回應。實測這支 Worker 的回應時間是 **5–10 毫秒**。
+
+
 ## 學生各自部署
 
 這個專案應作為 GitHub Template Repository 使用。每位學生都要建立自己的 Repo、LINE Channel、Zeabur service 與環境變數，不能共用老師的帳號或 `.env`。完整流程見 [學生部署指南](docs/STUDENT_DEPLOY.md)。

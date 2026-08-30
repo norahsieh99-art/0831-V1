@@ -1,0 +1,130 @@
+// D1 資料層（Cloudflare Workers 版），對應 Node 版的 src/db.js。
+//
+// 兩個差別：
+//   1. D1 的 API 是 async，所有方法都回 Promise；呼叫端要 await。
+//   2. 沒有本機檔案，資料在 Cloudflare 的 D1，服務重啟或休眠都不會消失
+//      （這正是從 Render/Zeabur 換過來的主因：那邊的 SQLite 會被清空）。
+//
+// 建表在 worker/schema.sql，用 wrangler d1 execute 帶上去，程式不自動建表——
+// 免費層每天有寫入行數上限，不該每次請求都跑 CREATE TABLE IF NOT EXISTS。
+const PENDING_TTL_MIN = 10;
+
+export function createDb(D1) {
+  const now = () => new Date().toISOString();
+
+  return {
+    // ---- 一問一答的暫存狀態（10 分鐘過期）----
+    async setPending(userId, mode, payload = null) {
+      await D1.prepare(
+        `INSERT INTO pending (line_user_id, mode, payload, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(line_user_id) DO UPDATE SET mode=excluded.mode,
+           payload=excluded.payload, updated_at=excluded.updated_at`,
+      ).bind(userId, mode, payload ? JSON.stringify(payload) : null, now()).run();
+    },
+    async getPending(userId) {
+      const row = await D1.prepare("SELECT * FROM pending WHERE line_user_id = ?").bind(userId).first();
+      if (!row) return null;
+      // 過期就當作沒有：客人隔天才回一句「兩位」，不該被接成訂位人數
+      if (Date.now() - Date.parse(row.updated_at) > PENDING_TTL_MIN * 60000) {
+        await this.clearPending(userId);
+        return null;
+      }
+      let payload = null;
+      try {
+        payload = row.payload ? JSON.parse(row.payload) : null;
+      } catch {
+        payload = null;
+      }
+      return { mode: row.mode, payload };
+    },
+    async clearPending(userId) {
+      await D1.prepare("DELETE FROM pending WHERE line_user_id = ?").bind(userId).run();
+    },
+
+    // ---- 訂位：一律 pending，程式絕不宣稱訂位成功 ----
+    async createReservation(userId, { requestedAt, partySize, contactName }) {
+      const r = await D1.prepare(
+        `INSERT INTO reservations (line_user_id, requested_at, party_size, contact_name, status, created_at)
+         VALUES (?, ?, ?, ?, 'pending', ?) RETURNING id`,
+      ).bind(userId, requestedAt, partySize, contactName, now()).first();
+      return { id: r?.id, requestedAt, partySize, contactName, status: "pending" };
+    },
+
+    // ---- 真人客服案件 ----
+    async createHandoff(userId, topic) {
+      const r = await D1.prepare(
+        `INSERT INTO handoffs (line_user_id, topic, status, created_at)
+         VALUES (?, ?, 'open', ?) RETURNING id`,
+      ).bind(userId, topic, now()).first();
+      return { id: r?.id, topic, status: "open" };
+    },
+    async updateHandoff(id, userId, topic) {
+      await D1.prepare("UPDATE handoffs SET topic = ? WHERE id = ? AND line_user_id = ?")
+        .bind(topic, id, userId).run();
+    },
+
+    // ---- 回饋，負面／緊急標 urgent ----
+    async createFeedback(userId, content, priority) {
+      const r = await D1.prepare(
+        `INSERT INTO feedback (line_user_id, content, priority, created_at)
+         VALUES (?, ?, ?, ?) RETURNING id`,
+      ).bind(userId, content, priority, now()).first();
+      return { id: r?.id, content, priority };
+    },
+
+    // ---- 多租戶：一位學員一列 ----
+    async upsertTenant({ code, name, channelSecret, channelAccessToken, storeJson = null }) {
+      const t = now();
+      await D1.prepare(
+        `INSERT INTO tenants (code, name, channel_secret, channel_access_token, store_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(code) DO UPDATE SET name=excluded.name,
+           channel_secret=excluded.channel_secret,
+           channel_access_token=excluded.channel_access_token,
+           store_json=COALESCE(excluded.store_json, tenants.store_json),
+           updated_at=excluded.updated_at`,
+      ).bind(code, name, channelSecret, channelAccessToken, storeJson, t, t).run();
+      return this.getTenant(code);
+    },
+    getTenant(code) {
+      return D1.prepare("SELECT * FROM tenants WHERE code = ?").bind(code).first();
+    },
+    async setTenantStore(code, storeJson) {
+      await D1.prepare("UPDATE tenants SET store_json = ?, updated_at = ? WHERE code = ?")
+        .bind(storeJson, now(), code).run();
+      return this.getTenant(code);
+    },
+    /** 給老師看全班進度。只回末四碼，絕不回鑰匙原文。 */
+    async listTenants() {
+      const { results = [] } = await D1.prepare(
+        "SELECT code, name, channel_secret, channel_access_token, created_at FROM tenants ORDER BY created_at",
+      ).all();
+      return results.map((r) => ({
+        code: r.code,
+        name: r.name,
+        secretTail: String(r.channel_secret).slice(-4),
+        tokenTail: String(r.channel_access_token).slice(-4),
+        createdAt: r.created_at,
+      }));
+    },
+    async countTenants() {
+      const r = await D1.prepare("SELECT COUNT(*) AS n FROM tenants").first();
+      return r?.n ?? 0;
+    },
+  };
+}
+
+/** 資料隔離：所有以 userId 為鍵的紀錄加租戶前綴，學員之間互不干擾。 */
+export function scopeDb(db, code) {
+  const p = (u) => `${code}::${u}`;
+  return {
+    ...db,
+    setPending: (u, m, pl) => db.setPending(p(u), m, pl),
+    getPending: (u) => db.getPending(p(u)),
+    clearPending: (u) => db.clearPending(p(u)),
+    createReservation: (u, d) => db.createReservation(p(u), d),
+    createHandoff: (u, t) => db.createHandoff(p(u), t),
+    updateHandoff: (id, u, t) => db.updateHandoff(id, p(u), t),
+    createFeedback: (u, c, pr) => db.createFeedback(p(u), c, pr),
+  };
+}
