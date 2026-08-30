@@ -254,4 +254,4 @@ npx zeabur@latest deploy --project-id <你的_PROJECT_ID> --service-id <你的_S
 - [ ] 將此專案建立成 **GitHub Template Repository**。
 - [ ] `.env` 不進版控，移除任何示範帳號資訊。
 - [ ] 用一個全新的學生帳號走過本文件。
-- [ ] 學生只交 Repo URL、`/healthz` URL、手機操作錄影；不交憑證。
+- [ ] 學生只交三張截圖：`/healthz` 畫面、手機上的對話、訂位那一句；不交憑證。
