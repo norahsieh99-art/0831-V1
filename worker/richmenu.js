@@ -87,10 +87,13 @@ export async function deployRichMenu(token, imageBytes, opts = {}) {
 
   const { richMenuId } = await api("POST", "/richmenu", buildRichMenu(opts));
 
+  // D1 讀回的自訂底圖是 number[]，直接當 fetch body 會上傳失敗（實測回 503／空 body）。
+  // 打包的預設圖是 ArrayBuffer，本來就正常；統一轉成位元組陣列，兩種來源都上傳得成功。
+  const imageBody = (imageBytes instanceof ArrayBuffer || ArrayBuffer.isView(imageBytes)) ? imageBytes : new Uint8Array(imageBytes);
   const up = await fetch(`${API_DATA}/richmenu/${richMenuId}/content`, {
     method: "POST",
     headers: { ...auth, "content-type": "image/jpeg" },
-    body: imageBytes,
+    body: imageBody,
   });
   if (!up.ok) {
     const detail = await up.text().catch(() => "");
