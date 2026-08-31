@@ -16,7 +16,7 @@
     {
       "binding": "DB",
       "database_name": "xiaowei-bot",
-      "database_id": ""   // 留空：學員用 Deploy 按鈕時 Cloudflare 會自動建立並填入
+      "database_id": "cb2efb72-9450-4336-b5ec-5a4f95e74081"
     }
   ]
   // 機密不寫在這裡。用 npx wrangler secret put <NAME> 設定：
