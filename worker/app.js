@@ -39,9 +39,23 @@ export function createApp({ line, db, config, log = console, store = restaurant 
     }
   }
 
+  /** 這句話是被哪條規則接走的。只用來做紀錄，不影響回覆。（對齊 src/app.js） */
+  function matchedRule(msg) {
+    if (MENU_WORDS.has(msg)) return msg;
+    const k = answerFromKnowledge(msg, store);
+    if (k) return k.type === "faq" ? `faq:${k.title}` : k.type;
+    return classifyIntent(msg) || "unknown";
+  }
+
   async function onText(event, userId, msg) {
     if (msg === "看影片") return reply(event, store.videoUrl ? V.video() : V.videoUnavailable());
     const pending = await db.getPending(userId);
+    // 只記客人主動問的問題（訂位/給建議流程中的姓名、內容不記，那些含個資另存）。
+    // 這段在 Workers 版原本漏掉，導致 questions.csv／沉睡客分析全空——補回。
+    if (!pending && msg !== "取消") {
+      try { await db.logMessage?.(userId, msg, matchedRule(msg)); }
+      catch (e) { log.error?.("[logMessage]", e.message); }
+    }
     if (msg === "取消" && pending) {
       await db.clearPending(userId);
       return reply(event, text("已取消，想做什麼可從下方選單開始。", MAIN_RAIL));

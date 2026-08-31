@@ -83,7 +83,11 @@ export default {
         ? { image: richMenuImage, content_type: "image/jpeg" }
         : await db.getFaqImage(code, Number(imageRoute[2]));
       if (!image?.image) return new Response("not found", { status: 404 });
-      return new Response(image.image, { headers: {
+      // D1 讀回 BLOB 是 number[]，直接丟給 new Response() 會被當成空 body（實測 0 bytes、破圖）。
+      // 打包進來的預設圖是 ArrayBuffer，本來就正常；這裡統一轉成位元組陣列，兩種來源都服務得出圖。
+      const raw = image.image;
+      const bytes = (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) ? raw : new Uint8Array(raw);
+      return new Response(bytes, { headers: {
         "content-type": image.content_type || "image/jpeg",
         "cache-control": "public, max-age=3600",
       } });
@@ -173,6 +177,7 @@ export default {
         menu: parseMenu(f.get("menu")),
         faq: parseFaq(f.get("faq")),
         videoUrl: g("videoUrl"), videoPreviewUrl: g("videoPreviewUrl"),
+        menuImageUrl: g("menuImageUrl") || storeOf(row).menuImageUrl || "",
       };
       await db.setTenantStore(code, JSON.stringify(store));
       for (let i = 0; i < store.faq.length; i++) {

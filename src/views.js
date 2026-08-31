@@ -9,7 +9,7 @@ const actions = () => [btnRow([msgBtn("菜單", "菜單", true), msgBtn("營業�
 export function createViews(store = restaurant) {
   return {
   welcome: () => flex("歡迎來到小微示範小館", shell({ title: store.name, subtitle: "查詢、訂位、真人接手", contents: [bodyText("直接問問題，或從下方選單開始。訂位需求由店員確認後才成立。"), separator(), sectionTitle("最快找到答案"), dimText("菜單／營業時間／怎麼去／訂位／真人客服／給建議")], footer: actions(), headerColor: T.brand }), MAIN_RAIL),
-  menu: () => flex("小微小館菜單", shell({ title: "今日菜單", subtitle: "示範資料，實際品項由店家更新", contents: [...store.menu.flatMap((i) => [kvRow(i.name, i.price), pillRow([pill(i.tag, i.tag === "限量" ? "accent" : "pos")])]), separator(), dimText("有過敏原或特殊飲食需求，請點「真人客服」確認。")], footer: [btnRow([msgBtn("我要訂位", "訂位", true), msgBtn("過敏原說明", "過敏原")])] }), MAIN_RAIL),
+  menu: () => flex("小微小館菜單", shell({ title: "今日菜單", subtitle: "示範資料，實際品項由店家更新", hero: store.menuImageUrl ? { url: store.menuImageUrl } : null, contents: [...store.menu.flatMap((i) => [kvRow(i.name, i.price), pillRow([pill(i.tag, i.tag === "限量" ? "accent" : "pos")])]), separator(), dimText("有過敏原或特殊飲食需求，請點「真人客服」確認。")], footer: [btnRow([msgBtn("我要訂位", "訂位", true), msgBtn("過敏原說明", "過敏原")])] }), MAIN_RAIL),
   faq: (title, body, url = null, imageUrl = null) => flex(title, shell({ title, subtitle: store.short, contents: [bodyText(body)], hero: imageUrl ? { url: imageUrl } : null, footer: url ? [btnRow([uriBtn("開啟地圖", url, true), msgBtn("我要訂位", "訂位")])] : actions() }), MAIN_RAIL),
   video: () => ({ type: "video", originalContentUrl: store.videoUrl, previewImageUrl: store.videoPreviewUrl || `${store.imageBaseUrl}/img/${store.id}/default` }),
   videoUnavailable: () => text("這間店目前還沒有設定影片，請先看看菜單或直接詢問店家。", MAIN_RAIL),
